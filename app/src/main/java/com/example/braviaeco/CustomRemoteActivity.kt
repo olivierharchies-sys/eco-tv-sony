@@ -1384,11 +1384,9 @@ class CustomRemoteActivity : Activity() {
         segDecoder = dec
         box.addView(tv, LinearLayout.LayoutParams(0, MATCH, 1f))
         box.addView(dec, LinearLayout.LayoutParams(0, MATCH, 1f))
-        if (Chromecast.configured(this) || Prefs.target(this) == Target.CHROMECAST) {
-            segCast = segment("Cast", Target.CHROMECAST).also {
-                box.addView(it, LinearLayout.LayoutParams(0, MATCH, 1f))
-            }
-        }
+        val cast = segment("Chromecast", Target.CHROMECAST)
+        segCast = cast
+        box.addView(cast, LinearLayout.LayoutParams(0, MATCH, 1f))
         return box
     }
 
@@ -1396,7 +1394,7 @@ class CustomRemoteActivity : Activity() {
         val t = TextView(this)
         t.text = text
         t.gravity = Gravity.CENTER
-        t.textSize = 15f
+        t.textSize = 14f
         t.maxLines = 1
         t.isClickable = true
         t.setOnClickListener {

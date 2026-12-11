@@ -32,7 +32,7 @@ class RemoteActivity : Activity() {
     private lateinit var scenes: SceneUi
     private lateinit var segTv: TextView
     private lateinit var segDecoder: TextView
-    private var segCast: TextView? = null
+    private lateinit var segCast: TextView
     private lateinit var dpadView: DpadView
     private lateinit var touchpad: View
     private var brightness: BrightnessControl? = null
@@ -89,20 +89,16 @@ class RemoteActivity : Activity() {
         // --- Barre du haut : marche/arrêt, état, réglages
         root.addView(buildTopBar(), LinearLayout.LayoutParams(MATCH, dp(56)))
 
-        // --- Appareil visé (TV ou décodeur) et bouton Source
-        val source = labeled(R.drawable.ic_input, "Source") { actions.showSourcePicker() }
+        // --- Appareil visé (TV, décodeur ou Chromecast)
         val targetRow = LinearLayout(this)
         targetRow.orientation = LinearLayout.HORIZONTAL
-        val switchLp = LinearLayout.LayoutParams(0, MATCH, 2f)
-        switchLp.rightMargin = dp(8)
-        targetRow.addView(buildTargetSwitch(), switchLp)
-        targetRow.addView(source, LinearLayout.LayoutParams(0, MATCH, 1f))
+        targetRow.addView(buildTargetSwitch(), LinearLayout.LayoutParams(0, MATCH, 1f))
         val sourceLp = LinearLayout.LayoutParams(MATCH, dp(52))
         sourceLp.topMargin = dp(10)
         root.addView(targetRow, sourceLp)
 
         // --- Croix directionnelle (prend toute la place restante), avec deux boutons ronds
-        //     en haut : à gauche l'économie d'énergie (Haut / Bas), à droite le streaming de la TV.
+        //     en haut : à gauche la source, à droite les applications de l'appareil visé.
         //     Au choix : croix classique ou pavé tactile (bouton « Tactile »).
         dpadView = DpadView(
             this,
@@ -114,10 +110,10 @@ class RemoteActivity : Activity() {
         padBox.addView(dpadView, FrameLayout.LayoutParams(MATCH, MATCH))
         padBox.addView(touchpad, FrameLayout.LayoutParams(MATCH, MATCH))
         applyPadMode()
-        val decoderBtn = RoundButton.create(
-            this, R.drawable.ic_eco, "Économie d'énergie : Haut / Bas",
-            onClick = { actions.toggleEco() },
-            onLongClick = { shortcuts.showDecoderApps() }
+        val sourceBtn = RoundButton.create(
+            this, R.drawable.ic_input, "Source",
+            onClick = { actions.showSourcePicker() },
+            onLongClick = { actions.showSourcePicker() }
         )
         val tvAppsBtn = RoundButton.create(
             this, R.drawable.ic_apps, "Applications de l'appareil visé",
@@ -125,20 +121,19 @@ class RemoteActivity : Activity() {
             onClick = { shortcuts.showAppsForTarget() },
             onLongClick = { shortcuts.manageAppsForTarget() }
         )
-        // En bas : à gauche les actions rapides (écran éteint, minuteur), à droite l'image (profils mémorisés).
-        val quickMenu = QuickMenu(this)
+        // En bas : à gauche l'économie d'énergie (Haut / Bas), à droite l'image (profils mémorisés).
         val pictureMenu = PictureMenu(this)
-        val quickBtn = RoundButton.create(
-            this, R.drawable.ic_timer, "Actions rapides : écran éteint, minuteur",
-            onClick = { quickMenu.show() },
-            onLongClick = { quickMenu.show() }
+        val ecoBtn = RoundButton.create(
+            this, R.drawable.ic_eco, "Économie d'énergie : Haut / Bas",
+            onClick = { actions.toggleEco() },
+            onLongClick = { actions.toggleEco() }
         )
         val pictureBtn = RoundButton.create(
             this, R.drawable.ic_tune, "Image : profils mémorisés (appui long : menu)",
             onClick = { pictureMenu.onTap() },
             onLongClick = { pictureMenu.onLongPress() }
         )
-        val dpadArea = DpadArea(this, padBox, decoderBtn, tvAppsBtn, dp(50), quickBtn, pictureBtn)
+        val dpadArea = DpadArea(this, padBox, sourceBtn, tvAppsBtn, dp(50), ecoBtn, pictureBtn)
         val dpadLp = LinearLayout.LayoutParams(MATCH, 0, 1f)
         dpadLp.topMargin = dp(10)
         dpadLp.bottomMargin = dp(10)
@@ -318,7 +313,7 @@ class RemoteActivity : Activity() {
         if (::dpadView.isInitialized) dpadView.badge = Prefs.targetLabel(target).uppercase()
         paintSegment(segTv, target == Target.TV)
         paintSegment(segDecoder, target == Target.DECODER)
-        segCast?.let { paintSegment(it, target == Target.CHROMECAST) }
+        paintSegment(segCast, target == Target.CHROMECAST)
         val state = when (on) {
             true -> "Allumée"
             false -> "En veille"
@@ -335,6 +330,7 @@ class RemoteActivity : Activity() {
         } else if (target == Target.CHROMECAST) {
             title.text = "Chromecast"
             title.setTextColor(Ui.ACCENT)
+            chLabel?.text = "CH"
             val link = if (Chromecast.wifi(this)) "Wi-Fi" else "HDMI-CEC"
             subtitle.text = "$link · TV ${state.lowercase()}"
         } else {
@@ -346,7 +342,7 @@ class RemoteActivity : Activity() {
 
     // ------------------------------------------------------------------ morceaux d'interface
 
-    /** Sélecteur à deux positions : la croix, les chaînes et la lecture visent la TV ou le décodeur. */
+    /** Sélecteur à trois positions : la croix, les chaînes et la lecture visent la TV, le décodeur ou le Chromecast. */
     private fun buildTargetSwitch(): LinearLayout {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.HORIZONTAL
@@ -356,11 +352,8 @@ class RemoteActivity : Activity() {
         segDecoder = segment("Décodeur", Target.DECODER)
         box.addView(segTv, LinearLayout.LayoutParams(0, MATCH, 1f))
         box.addView(segDecoder, LinearLayout.LayoutParams(0, MATCH, 1f))
-        if (Chromecast.configured(this) || Prefs.target(this) == Target.CHROMECAST) {
-            segCast = segment("Cast", Target.CHROMECAST).also {
-                box.addView(it, LinearLayout.LayoutParams(0, MATCH, 1f))
-            }
-        }
+        segCast = segment("Chromecast", Target.CHROMECAST)
+        box.addView(segCast, LinearLayout.LayoutParams(0, MATCH, 1f))
         return box
     }
 
@@ -368,7 +361,7 @@ class RemoteActivity : Activity() {
         val t = TextView(this)
         t.text = text
         t.gravity = Gravity.CENTER
-        t.textSize = 15f
+        t.textSize = 14f
         t.maxLines = 1
         t.isClickable = true
         t.setOnClickListener {

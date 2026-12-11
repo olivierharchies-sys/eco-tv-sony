@@ -104,12 +104,20 @@ class AppShortcuts(private val act: Activity, private val actions: TvActions) {
 
     /** Applications de l'appareil choisi par le sélecteur TV / Décodeur. */
     fun showAppsForTarget() {
-        if (Prefs.target(act) == Target.DECODER) showDecoderApps() else showStreamingApps()
+        when (Prefs.target(act)) {
+            Target.DECODER -> showDecoderApps()
+            Target.CHROMECAST -> showCastApps()
+            Target.TV -> showStreamingApps()
+        }
     }
 
     /** Appui long : liste personnalisée de la TV, ou gestion des raccourcis du décodeur. */
     fun manageAppsForTarget() {
-        if (Prefs.target(act) == Target.DECODER) manageDecoderApps() else showTvApps()
+        when (Prefs.target(act)) {
+            Target.DECODER -> manageDecoderApps()
+            Target.CHROMECAST -> showCastApps()
+            Target.TV -> showTvApps()
+        }
     }
 
     // ================================================================== TV
@@ -327,6 +335,24 @@ class AppShortcuts(private val act: Activity, private val actions: TvActions) {
         val rows = apps.map { IconRow(it.name, "", AppIcons.decoderKey(it.name, it.keys)) }
         showIconList("Applications du décodeur", rows, neutral = "✎ Gérer" to { manageDecoderApps() }) { which ->
             runDecoderApp(apps[which])
+        }
+    }
+
+    /** Applications courantes ouvertes directement sur le Chromecast (Wi-Fi direct). */
+    fun showCastApps() {
+        if (!Chromecast.wifi(act)) {
+            Ui.toast(act, "Chromecast non associé (Réglages > Chromecast)")
+            return
+        }
+        val apps = Decoder.KNOWN_APPS
+        val rows = apps.map { IconRow(it.first, "", AppIcons.decoderKey(it.first, listOf(Decoder.APP_PREFIX + it.second))) }
+        showIconList("Applications du Chromecast", rows) { which ->
+            val pkg = apps[which].second
+            actions.runIo {
+                val r = Chromecast.launch(act, pkg)
+                actions.notifyStateChanged()
+                r
+            }
         }
     }
 

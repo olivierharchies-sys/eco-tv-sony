@@ -60,6 +60,28 @@ object Chromecast {
         if (wifi(ctx)) AtvRemote.warmUp(ctx, AtvDevice.CHROMECAST) else BraviaClient.warmUp(ctx)
     }
 
+    /**
+     * Ouvre une application sur le Chromecast : TV allumée et sur son entrée HDMI, puis lancement en Wi-Fi.
+     * Hors du thread principal.
+     */
+    fun launch(ctx: Context, pkg: String): Result<Unit> = runCatching {
+        if (!wifi(ctx)) error("Chromecast non associé (Réglages > Chromecast)")
+        runCatching {
+            if (BraviaClient.powerOn(ctx).getOrThrow()) Thread.sleep(6000)
+            val uri = ChromecastPrefs.inputUri(ctx)
+            if (uri.isNotEmpty()) {
+                val name = ChromecastPrefs.inputName(ctx)
+                val current = BraviaClient.currentInputUri(ctx).getOrNull()
+                if (current == null || !BraviaClient.sameInput(current, uri)) {
+                    BraviaClient.setInput(ctx, TvInput(uri, name, "", true)).getOrThrow()
+                    Thread.sleep(2500)
+                }
+                Prefs.saveSource(ctx, name)
+            }
+        }
+        AtvRemote.launch(ctx, pkg, AtvDevice.CHROMECAST).getOrThrow()
+    }
+
     private fun looksLikeCast(text: String): Boolean = NAMES.any { text.contains(it, ignoreCase = true) }
 
     /** Entrée HDMI de la TV où le Chromecast est branché (nom HDMI-CEC), ou null. Hors thread principal. */

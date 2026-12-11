@@ -90,10 +90,10 @@ object Prefs {
         Target.TV -> "TV"
     }
 
-    /** Cible suivante (bouton ⇄) : TV → Décodeur → Chromecast (si configuré) → TV. */
+    /** Cible suivante (bouton ⇄) : TV → Décodeur → Chromecast → TV. */
     fun nextTarget(ctx: Context): Target = when (target(ctx)) {
         Target.TV -> Target.DECODER
-        Target.DECODER -> if (Chromecast.configured(ctx)) Target.CHROMECAST else Target.TV
+        Target.DECODER -> Target.CHROMECAST
         Target.CHROMECAST -> Target.TV
     }
 

@@ -168,6 +168,51 @@ class TvActions(private val act: Activity) {
         ui.post { onStateChanged?.invoke() }
     }
 
+    /**
+     * Appui long sur TV / Décodeur / Chromecast : la TV (allumée si besoin) bascule sur l'entrée
+     * de cet appareil, qui devient la cible.
+     */
+    fun switchTo(target: Target) {
+        val uri = when (target) {
+            Target.DECODER -> ShortcutPrefs.decoderInputUri(act)
+            Target.CHROMECAST -> ChromecastPrefs.inputUri(act)
+            Target.TV -> ""
+        }
+        val name = when (target) {
+            Target.DECODER -> ShortcutPrefs.decoderInputName(act)
+            Target.CHROMECAST -> ChromecastPrefs.inputName(act)
+            Target.TV -> "TV"
+        }
+        if (target != Target.TV && uri.isEmpty()) {
+            Ui.toast(act, "Entrée HDMI ${Prefs.targetLabel(target).lowercase()} inconnue (Réglages)")
+            selectTarget(target)
+            return
+        }
+        selectTarget(target)
+        Ui.toast(act, "TV → $name")
+        runIo {
+            runCatching {
+                // Périphérique réveillé en Wi-Fi (touche WAKEUP : sans effet s'il est déjà allumé).
+                // Non associé : le passage sur son entrée le réveille en HDMI-CEC.
+                val device = when (target) {
+                    Target.DECODER -> AtvDevice.DECODER
+                    Target.CHROMECAST -> AtvDevice.CHROMECAST
+                    Target.TV -> null
+                }
+                if (device != null && device.paired(act) && device.ip(act).isNotEmpty()) {
+                    AtvRemote.sendKey(act, KEY_WAKEUP, device)
+                }
+                if (BraviaClient.powerOn(act).getOrThrow()) Thread.sleep(WAKE_MS)
+                if (target == Target.TV) BraviaClient.sendIrcc(act, "Tv").getOrThrow()
+                else BraviaClient.setInput(act, TvInput(uri, name, "", true)).getOrThrow()
+                Prefs.saveSource(act, name)
+                // La source vient de changer : la cible suit déjà, pas de recalage contraire.
+                lastInput = null
+                afterChange()
+            }
+        }
+    }
+
     /** Met à jour l'écran et les widgets après un changement de source fait ailleurs (raccourcis). */
     fun notifyStateChanged() {
         afterChange()
@@ -827,5 +872,7 @@ class TvActions(private val act: Activity) {
         private const val SOURCE_WATCH_MS = 6000L
         private const val SOURCE_POKE_MS = 2000L
         private const val FRESH_MS = 10_000L
+        private const val WAKE_MS = 6000L
+        private const val KEY_WAKEUP = 224
     }
 }

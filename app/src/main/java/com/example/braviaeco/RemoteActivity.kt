@@ -368,6 +368,12 @@ class RemoteActivity : Activity() {
             it.haptic(HapticFeedbackConstants.VIRTUAL_KEY)
             actions.selectTarget(target)
         }
+        // Appui long : la TV bascule sur l'entrée de cet appareil.
+        t.setOnLongClickListener {
+            it.haptic(HapticFeedbackConstants.LONG_PRESS)
+            actions.switchTo(target)
+            true
+        }
         return t
     }
 

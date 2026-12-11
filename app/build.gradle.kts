@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.braviaeco"
         minSdk = 24
         targetSdk = 34
-        versionCode = 70
-        versionName = "2.56"
+        versionCode = 71
+        versionName = "2.57"
     }
 
     // Clé de signature fixe (fichier app/debug.keystore) : chaque compilation produit un APK

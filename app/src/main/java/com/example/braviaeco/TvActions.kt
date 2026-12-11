@@ -116,8 +116,12 @@ class TvActions(private val act: Activity) {
         runIo(repeat) {
             // Après un moment sans relecture, on vérifie la source avant la touche (cible à jour).
             if (!repeat) freshenTarget()
-            val toDecoder = Prefs.target(act) == Target.DECODER && names.first() !in TV_ONLY
-            if (toDecoder) Decoder.sendKey(act, *names) else BraviaClient.sendIrcc(act, *names)
+            if (names.first() in TV_ONLY) return@runIo BraviaClient.sendIrcc(act, *names)
+            when (Prefs.target(act)) {
+                Target.DECODER -> Decoder.sendKey(act, *names)
+                Target.CHROMECAST -> Chromecast.sendKey(act, *names)
+                Target.TV -> BraviaClient.sendIrcc(act, *names)
+            }
         }
     }
 
@@ -126,9 +130,30 @@ class TvActions(private val act: Activity) {
      * (cible TV, décodeur non associé en Wi-Fi) : l'appelant garde alors la répétition d'appuis courts.
      */
     fun hold(name: String, start: Boolean): Boolean {
-        if (Prefs.target(act) != Target.DECODER || name in TV_ONLY || !Decoder.canHold(act, name)) return false
-        runIo { Decoder.hold(act, name, start) }
+        val code = AtvRemote.keyCode(name) ?: return false
+        val device = if (start) holdDevice() else holdOn
+        if (name in TV_ONLY || device == null) return false
+        holdOn = if (start) device else null
+        runIo {
+            AtvRemote.sendKey(
+                act, code, device,
+                if (start) AtvRemote.PRESS_START_LONG else AtvRemote.PRESS_END_LONG
+            )
+        }
         return true
+    }
+
+    /** Appareil qui reçoit l'appui maintenu en cours (gardé jusqu'au relâchement, même si la cible change). */
+    private var holdOn: AtvDevice? = null
+
+    /** Appareil associé en Wi-Fi direct pour la cible actuelle (vrai appui maintenu possible), sinon null. */
+    private fun holdDevice(): AtvDevice? {
+        val device = when (Prefs.target(act)) {
+            Target.DECODER -> AtvDevice.DECODER
+            Target.CHROMECAST -> AtvDevice.CHROMECAST
+            Target.TV -> AtvDevice.TV
+        }
+        return device.takeIf { it.paired(act) && it.ip(act).isNotEmpty() }
     }
 
     /** Choisit l'appareil visé par la croix, les chaînes et la lecture. */
@@ -136,6 +161,9 @@ class TvActions(private val act: Activity) {
         Prefs.saveTarget(act, target)
         if (target == Target.DECODER && !Decoder.wifi(act)) {
             Ui.toast(act, "Décodeur non associé en Wi-Fi : touches relayées par la TV (HDMI-CEC)")
+        }
+        if (target == Target.CHROMECAST && !Chromecast.wifi(act)) {
+            Ui.toast(act, "Chromecast non associé en Wi-Fi : touches relayées par la TV (HDMI-CEC)")
         }
         ui.post { onStateChanged?.invoke() }
     }
@@ -167,7 +195,7 @@ class TvActions(private val act: Activity) {
 
     /** Relit la source si la dernière lecture date de plus de [FRESH_MS] (appelé avant une touche). */
     private fun freshenTarget() {
-        if (!watching || Prefs.lastPower(act) != true || ShortcutPrefs.decoderInputUri(act).isEmpty()) return
+        if (!watching || Prefs.lastPower(act) != true || !hasHdmiTargets()) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastSourceRead < FRESH_MS) return
         lastSourceRead = now
@@ -183,9 +211,14 @@ class TvActions(private val act: Activity) {
     @Synchronized
     private fun syncTarget(uri: String): Boolean {
         val decoderUri = ShortcutPrefs.decoderInputUri(act)
-        if (decoderUri.isEmpty() || uri == lastInput) return false
+        val castUri = ChromecastPrefs.inputUri(act)
+        if ((decoderUri.isEmpty() && castUri.isEmpty()) || uri == lastInput) return false
         lastInput = uri
-        val next = if (BraviaClient.sameInput(uri, decoderUri)) Target.DECODER else Target.TV
+        val next = when {
+            decoderUri.isNotEmpty() && BraviaClient.sameInput(uri, decoderUri) -> Target.DECODER
+            castUri.isNotEmpty() && BraviaClient.sameInput(uri, castUri) -> Target.CHROMECAST
+            else -> Target.TV
+        }
         if (Prefs.target(act) == next) return false
         Prefs.saveTarget(act, next)
         return true
@@ -195,7 +228,7 @@ class TvActions(private val act: Activity) {
         override fun run() {
             if (!watching || act.isFinishing) return
             execStatus {
-                if (ShortcutPrefs.decoderInputUri(act).isNotEmpty() &&
+                if (hasHdmiTargets() &&
                     BraviaClient.getPowerOn(act).getOrNull() == true
                 ) {
                     lastSourceRead = android.os.SystemClock.elapsedRealtime()
@@ -211,6 +244,10 @@ class TvActions(private val act: Activity) {
             ui.postDelayed(this, SOURCE_WATCH_MS)
         }
     }
+
+    /** Une entrée HDMI (décodeur ou Chromecast) est connue : la cible peut suivre la source. */
+    private fun hasHdmiTargets(): Boolean =
+        ShortcutPrefs.decoderInputUri(act).isNotEmpty() || ChromecastPrefs.inputUri(act).isNotEmpty()
 
     /** Suit la source de la TV tant que la télécommande est à l'écran (changée ailleurs, TV rallumée…). */
     fun startSourceWatch() {
@@ -235,7 +272,7 @@ class TvActions(private val act: Activity) {
 
     /** Home du périphérique sélectionné (appareil HDMI-CEC) ; Home de la TV si la source est la TV. */
     fun deviceHome() {
-        runIo { Decoder.home(act) }
+        runIo { if (Prefs.target(act) == Target.CHROMECAST) Chromecast.home(act) else Decoder.home(act) }
     }
 
     /** Home de la TV elle-même. */
@@ -268,9 +305,15 @@ class TvActions(private val act: Activity) {
         execStatus {
             if (attempt == 0) {
                 // Connexion et liste des touches prêtes avant la première pression.
-                if (Prefs.target(act) == Target.DECODER) Decoder.warmUp(act) else BraviaClient.warmUp(act)
+                when (Prefs.target(act)) {
+                    Target.DECODER -> Decoder.warmUp(act)
+                    Target.CHROMECAST -> Chromecast.warmUp(act)
+                    Target.TV -> BraviaClient.warmUp(act)
+                }
             }
             val r = BraviaClient.getPowerOn(act)
+            // Chromecast ajouté : entrée HDMI et IP trouvées sans réglage (une fois, TV allumée).
+            if (attempt == 0 && r.getOrNull() == true) Chromecast.autoDetect(act)
             var synced = r.isSuccess && r.getOrNull() != true // éteinte : rien à recaler
             if (r.getOrNull() == true) {
                 val uri = BraviaClient.syncSource(act).getOrNull()
@@ -464,16 +507,21 @@ class TvActions(private val act: Activity) {
     }
 
     /** Appareil Sony visé par la télécommande (TV ou décodeur). */
-    fun remoteDevice(): AtvDevice = if (Prefs.target(act) == Target.DECODER) AtvDevice.DECODER else AtvDevice.TV
+    fun remoteDevice(): AtvDevice = when (Prefs.target(act)) {
+        Target.DECODER -> AtvDevice.DECODER
+        Target.CHROMECAST -> AtvDevice.CHROMECAST
+        Target.TV -> AtvDevice.TV
+    }
 
     fun showKeyboard(forced: AtvDevice? = null) {
         // Le clavier suit l'appareil visé par la télécommande (TV ou décodeur), sauf appareil imposé.
-        val device = forced ?: if (Prefs.target(act) == Target.DECODER) AtvDevice.DECODER else AtvDevice.TV
+        val device = forced ?: remoteDevice()
         val edit = EditText(act)
         edit.hint = when (device) {
             AtvDevice.DECODER -> "Texte à envoyer au décodeur"
             AtvDevice.EDENWOOD -> "Texte à envoyer à la Edenwood"
             AtvDevice.TV -> "Texte à envoyer à la TV"
+            AtvDevice.CHROMECAST -> "Texte à envoyer au Chromecast"
         }
         edit.setSingleLine(true)
         // Pas de clavier plein écran en paysage : il remplace le champ et peut perdre l'action Entrée.
@@ -517,6 +565,7 @@ class TvActions(private val act: Activity) {
                 AtvDevice.DECODER -> "Clavier · Décodeur"
                 AtvDevice.EDENWOOD -> "Clavier · Edenwood"
                 AtvDevice.TV -> "Clavier · TV"
+                AtvDevice.CHROMECAST -> "Clavier · Chromecast"
             }
         )
         panel.addView(top)

@@ -38,6 +38,7 @@ class StreamLaunchActivity : Activity() {
             "tv" -> AtvDevice.TV
             "decoder" -> AtvDevice.DECODER
             "edenwood" -> AtvDevice.EDENWOOD
+            "chromecast" -> AtvDevice.CHROMECAST
             else -> null
         }?.takeIf { it.paired(this) && it.ip(this).isNotEmpty() }
         val device = wanted ?: pickDevice()
@@ -66,6 +67,7 @@ class StreamLaunchActivity : Activity() {
         val order = when {
             Prefs.remoteDevice(this) == Prefs.DEVICE_EDENWOOD -> listOf(AtvDevice.EDENWOOD)
             Prefs.target(this) == Target.DECODER -> listOf(AtvDevice.DECODER, AtvDevice.TV)
+            Prefs.target(this) == Target.CHROMECAST -> listOf(AtvDevice.CHROMECAST, AtvDevice.TV)
             else -> listOf(AtvDevice.TV, AtvDevice.DECODER)
         }
         return order.firstOrNull { it.paired(this) && it.ip(this).isNotEmpty() }

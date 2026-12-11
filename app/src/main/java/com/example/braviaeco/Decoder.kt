@@ -3,7 +3,7 @@ package com.example.braviaeco
 import android.content.Context
 
 /** Appareil visé par la croix, les chaînes, la lecture… */
-enum class Target { TV, DECODER }
+enum class Target { TV, DECODER, CHROMECAST }
 
 /**
  * Le décodeur : piloté en Wi-Fi direct s'il est associé ([AtvRemote]),

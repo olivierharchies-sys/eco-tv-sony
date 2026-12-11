@@ -166,11 +166,10 @@ class Remote2Activity : Activity() {
     private fun renderState() {
         val on = Prefs.lastPower(this)
         power.on = on
-        val decoder = Prefs.target(this) == Target.DECODER
-        targetLabel.text = when {
-            !decoder -> "TV  ⇄"
-            Decoder.wifi(this) -> "Décodeur · Wi-Fi  ⇄"
-            else -> "Décodeur  ⇄"
+        targetLabel.text = when (Prefs.target(this)) {
+            Target.TV -> "TV  ⇄"
+            Target.DECODER -> if (Decoder.wifi(this)) "Décodeur · Wi-Fi  ⇄" else "Décodeur  ⇄"
+            Target.CHROMECAST -> if (Chromecast.wifi(this)) "Chromecast · Wi-Fi  ⇄" else "Chromecast  ⇄"
         }
         val state = when (on) {
             true -> "Allumée"
@@ -185,12 +184,13 @@ class Remote2Activity : Activity() {
 
     /** Accueil de l'appareil visé ; other = celui de l'autre appareil (appui long). */
     private fun home(other: Boolean) {
-        val decoder = Prefs.target(this) == Target.DECODER
-        if (decoder != other) actions.deviceHome() else actions.tvHome()
+        val device = Prefs.target(this) != Target.TV
+        if (device != other) actions.deviceHome() else actions.tvHome()
     }
 
     private fun playPause() {
-        if (Prefs.target(this) == Target.DECODER && Decoder.wifi(this)) {
+        val t = Prefs.target(this)
+        if ((t == Target.DECODER && Decoder.wifi(this)) || (t == Target.CHROMECAST && Chromecast.wifi(this))) {
             actions.key("PlayPause")
         } else {
             // La TV n'a pas de touche unique : on alterne Pause et Lecture.
@@ -200,8 +200,7 @@ class Remote2Activity : Activity() {
     }
 
     private fun toggleTarget() {
-        val next = if (Prefs.target(this) == Target.DECODER) Target.TV else Target.DECODER
-        actions.selectTarget(next)
+        actions.selectTarget(Prefs.nextTarget(this))
     }
 
     private fun showMore() {

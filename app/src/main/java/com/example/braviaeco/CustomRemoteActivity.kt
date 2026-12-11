@@ -53,6 +53,7 @@ class CustomRemoteActivity : Activity() {
     private lateinit var subtitle: TextView
     private var segTv: TextView? = null
     private var segDecoder: TextView? = null
+    private var segCast: TextView? = null
     private var chLabel: TextView? = null
     private var dpad: DpadView? = null
     private var brightness: BrightnessControl? = null
@@ -187,7 +188,8 @@ class CustomRemoteActivity : Activity() {
         val target = Prefs.target(this)
         segTv?.let { paintSegment(it, target == Target.TV) }
         segDecoder?.let { paintSegment(it, target == Target.DECODER) }
-        dpad?.badge = if (target == Target.DECODER) "DÉCODEUR" else "TV"
+        segCast?.let { paintSegment(it, target == Target.CHROMECAST) }
+        dpad?.badge = Prefs.targetLabel(target).uppercase()
         val state = when (on) {
             true -> "Allumée"
             false -> "En veille"
@@ -198,6 +200,11 @@ class CustomRemoteActivity : Activity() {
             title.text = "Décodeur"
             title.setTextColor(Ui.ACCENT)
             val link = if (Decoder.wifi(this)) "Wi-Fi" else "HDMI-CEC"
+            subtitle.text = "$link · TV ${state.lowercase()}"
+        } else if (target == Target.CHROMECAST) {
+            title.text = "Chromecast"
+            title.setTextColor(Ui.ACCENT)
+            val link = if (Chromecast.wifi(this)) "Wi-Fi" else "HDMI-CEC"
             subtitle.text = "$link · TV ${state.lowercase()}"
         } else {
             title.text = "Sony Bravia"
@@ -326,7 +333,7 @@ class CustomRemoteActivity : Activity() {
     }
 
     private fun toggleTarget() {
-        actions.selectTarget(if (Prefs.target(this) == Target.DECODER) Target.TV else Target.DECODER)
+        actions.selectTarget(Prefs.nextTarget(this))
     }
 
     /** Muet vert = pause automatique pendant les appels activée. */
@@ -869,6 +876,7 @@ class CustomRemoteActivity : Activity() {
         cells.clear()
         segTv = null
         segDecoder = null
+        segCast = null
         chLabel = null
         dpad = null
         brightness?.close()
@@ -1376,6 +1384,11 @@ class CustomRemoteActivity : Activity() {
         segDecoder = dec
         box.addView(tv, LinearLayout.LayoutParams(0, MATCH, 1f))
         box.addView(dec, LinearLayout.LayoutParams(0, MATCH, 1f))
+        if (Chromecast.configured(this) || Prefs.target(this) == Target.CHROMECAST) {
+            segCast = segment("Cast", Target.CHROMECAST).also {
+                box.addView(it, LinearLayout.LayoutParams(0, MATCH, 1f))
+            }
+        }
         return box
     }
 

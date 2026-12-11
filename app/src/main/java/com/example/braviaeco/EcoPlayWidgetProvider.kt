@@ -30,9 +30,11 @@ class EcoPlayWidgetProvider : AppWidgetProvider() {
                 EcoWidgetProvider.refreshAll(context)
             } else {
                 // Lecture / Pause : vers l'appareil visé par la télécommande (TV ou décodeur).
-                val result =
-                    if (Prefs.target(context) == Target.DECODER) Decoder.sendKey(context, value)
-                    else BraviaClient.sendIrcc(context, value)
+                val result = when (Prefs.target(context)) {
+                    Target.DECODER -> Decoder.sendKey(context, value)
+                    Target.CHROMECAST -> Chromecast.sendKey(context, value)
+                    Target.TV -> BraviaClient.sendIrcc(context, value)
+                }
                 result.exceptionOrNull()?.let { Ui.toast(context, it.message ?: "Échec") }
             }
         }

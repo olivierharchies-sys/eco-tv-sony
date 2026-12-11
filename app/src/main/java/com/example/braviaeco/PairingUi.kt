@@ -18,6 +18,7 @@ internal class PairingUi(private val act: MainActivity) {
                 AtvDevice.TV -> act.getString(R.string.settings_connexion_a_la_tv)
                 AtvDevice.EDENWOOD -> act.getString(R.string.settings_connexion_a_la_edenwood)
                 AtvDevice.DECODER -> act.getString(R.string.settings_connexion_au_decodeur)
+                AtvDevice.CHROMECAST -> "Connexion au Chromecast…"
             }
         )
         Bg.run {
@@ -28,7 +29,7 @@ internal class PairingUi(private val act: MainActivity) {
                     pairing?.close()
                     tell("Échec : ${started.exceptionOrNull()?.message}")
                 } else {
-                    tell(if (device == AtvDevice.DECODER) act.getString(R.string.settings_saisis_le_code_affiche_a) else act.getString(R.string.settings_saisis_le_code_affiche_sur))
+                    tell(if (device == AtvDevice.DECODER || device == AtvDevice.CHROMECAST) act.getString(R.string.settings_saisis_le_code_affiche_a) else act.getString(R.string.settings_saisis_le_code_affiche_sur))
                     askPairingCode(pairing, device)
                 }
             }
@@ -50,7 +51,7 @@ internal class PairingUi(private val act: MainActivity) {
         box.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         AlertDialog.Builder(act, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle(if (device == AtvDevice.DECODER) act.getString(R.string.settings_code_affiche_a_l_ecran) else act.getString(R.string.settings_code_affiche_sur_la_tv))
+            .setTitle(if (device == AtvDevice.DECODER || device == AtvDevice.CHROMECAST) act.getString(R.string.settings_code_affiche_a_l_ecran) else act.getString(R.string.settings_code_affiche_sur_la_tv))
             .setView(box)
             .setCancelable(false)
             .setPositiveButton(act.getString(R.string.settings_valider)) { _, _ ->
@@ -64,6 +65,7 @@ internal class PairingUi(private val act: MainActivity) {
                                     AtvDevice.TV -> act.getString(R.string.settings_tv_associee)
                                     AtvDevice.EDENWOOD -> act.getString(R.string.settings_edenwood_associee)
                                     AtvDevice.DECODER -> act.getString(R.string.settings_decodeur_associe)
+                                    AtvDevice.CHROMECAST -> "Chromecast associé"
                                 }
                             )
                         } else {

@@ -17,9 +17,12 @@ object DesignActions {
 
     /** Envoie une touche à l'appareil visé par la télécommande (volume et muet restent sur la TV). */
     fun key(ctx: Context, name: String): Result<Unit> {
-        val toDecoder = Prefs.target(ctx) == Target.DECODER &&
-            name !in setOf("VolumeUp", "VolumeDown", "Mute")
-        return if (toDecoder) Decoder.sendKey(ctx, name) else BraviaClient.sendIrcc(ctx, name)
+        if (name in setOf("VolumeUp", "VolumeDown", "Mute")) return BraviaClient.sendIrcc(ctx, name)
+        return when (Prefs.target(ctx)) {
+            Target.DECODER -> Decoder.sendKey(ctx, name)
+            Target.CHROMECAST -> Chromecast.sendKey(ctx, name)
+            Target.TV -> BraviaClient.sendIrcc(ctx, name)
+        }
     }
 
     /** Mode « Image off » : écran éteint, son conservé. Renvoie un message lisible. À appeler hors du thread principal. */
@@ -239,7 +242,7 @@ class MediaDesignWidget : DesignWidget() {
     override fun decorate(context: Context, views: RemoteViews) {
         views.setTextViewText(
             R.id.dw_media_status,
-            if (Prefs.target(context) == Target.DECODER) "Décodeur" else "TV"
+            Prefs.targetLabel(Prefs.target(context))
         )
     }
 }
@@ -261,7 +264,7 @@ class NumpadDesignWidget : DesignWidget() {
     override fun decorate(context: Context, views: RemoteViews) {
         views.setTextViewText(
             R.id.dw_num_status,
-            if (Prefs.target(context) == Target.DECODER) "Décodeur" else "TV"
+            Prefs.targetLabel(Prefs.target(context))
         )
     }
 }

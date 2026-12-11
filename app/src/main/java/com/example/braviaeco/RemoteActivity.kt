@@ -32,6 +32,7 @@ class RemoteActivity : Activity() {
     private lateinit var scenes: SceneUi
     private lateinit var segTv: TextView
     private lateinit var segDecoder: TextView
+    private var segCast: TextView? = null
     private lateinit var dpadView: DpadView
     private lateinit var touchpad: View
     private var brightness: BrightnessControl? = null
@@ -314,9 +315,10 @@ class RemoteActivity : Activity() {
         val on = Prefs.lastPower(this)
         power.on = on
         val target = Prefs.target(this)
-        if (::dpadView.isInitialized) dpadView.badge = if (target == Target.DECODER) "DÉCODEUR" else "TV"
+        if (::dpadView.isInitialized) dpadView.badge = Prefs.targetLabel(target).uppercase()
         paintSegment(segTv, target == Target.TV)
         paintSegment(segDecoder, target == Target.DECODER)
+        segCast?.let { paintSegment(it, target == Target.CHROMECAST) }
         val state = when (on) {
             true -> "Allumée"
             false -> "En veille"
@@ -329,6 +331,11 @@ class RemoteActivity : Activity() {
             title.setTextColor(Ui.ACCENT)
             chLabel?.text = "CH"
             val link = if (Decoder.wifi(this)) "Wi-Fi" else "HDMI-CEC"
+            subtitle.text = "$link · TV ${state.lowercase()}"
+        } else if (target == Target.CHROMECAST) {
+            title.text = "Chromecast"
+            title.setTextColor(Ui.ACCENT)
+            val link = if (Chromecast.wifi(this)) "Wi-Fi" else "HDMI-CEC"
             subtitle.text = "$link · TV ${state.lowercase()}"
         } else {
             title.text = "Sony Bravia"
@@ -349,6 +356,11 @@ class RemoteActivity : Activity() {
         segDecoder = segment("Décodeur", Target.DECODER)
         box.addView(segTv, LinearLayout.LayoutParams(0, MATCH, 1f))
         box.addView(segDecoder, LinearLayout.LayoutParams(0, MATCH, 1f))
+        if (Chromecast.configured(this) || Prefs.target(this) == Target.CHROMECAST) {
+            segCast = segment("Cast", Target.CHROMECAST).also {
+                box.addView(it, LinearLayout.LayoutParams(0, MATCH, 1f))
+            }
+        }
         return box
     }
 
@@ -372,7 +384,7 @@ class RemoteActivity : Activity() {
     }
 
     private fun toggleTarget() {
-        actions.selectTarget(if (Prefs.target(this) == Target.DECODER) Target.TV else Target.DECODER)
+        actions.selectTarget(Prefs.nextTarget(this))
     }
 
     /** Affiche la croix directionnelle ou le pavé tactile, selon le réglage. */

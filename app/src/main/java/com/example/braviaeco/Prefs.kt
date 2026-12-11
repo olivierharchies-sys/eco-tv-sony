@@ -68,11 +68,33 @@ object Prefs {
     }
 
     // --- Télécommande : appareil visé et type de pavé
-    fun target(ctx: Context): Target =
-        if (sp(ctx).getString("target", "tv") == "decoder") Target.DECODER else Target.TV
+    fun target(ctx: Context): Target = when (sp(ctx).getString("target", "tv")) {
+        "decoder" -> Target.DECODER
+        "chromecast" -> Target.CHROMECAST
+        else -> Target.TV
+    }
 
     fun saveTarget(ctx: Context, target: Target) {
-        sp(ctx).edit().putString("target", if (target == Target.DECODER) "decoder" else "tv").apply()
+        val value = when (target) {
+            Target.DECODER -> "decoder"
+            Target.CHROMECAST -> "chromecast"
+            Target.TV -> "tv"
+        }
+        sp(ctx).edit().putString("target", value).apply()
+    }
+
+    /** Libellé court de l'appareil visé (badge de la croix, sélecteurs). */
+    fun targetLabel(target: Target): String = when (target) {
+        Target.DECODER -> "Décodeur"
+        Target.CHROMECAST -> "Chromecast"
+        Target.TV -> "TV"
+    }
+
+    /** Cible suivante (bouton ⇄) : TV → Décodeur → Chromecast (si configuré) → TV. */
+    fun nextTarget(ctx: Context): Target = when (target(ctx)) {
+        Target.TV -> Target.DECODER
+        Target.DECODER -> if (Chromecast.configured(ctx)) Target.CHROMECAST else Target.TV
+        Target.CHROMECAST -> Target.TV
     }
 
     // --- Télécommande affichée : Sony (verte) ou Edenwood (bleue)

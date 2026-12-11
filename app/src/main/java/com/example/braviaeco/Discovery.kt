@@ -96,4 +96,64 @@ object Discovery {
         }
         ui.postDelayed({ finish(null) }, 7000)
     }
+
+    /**
+     * Tous les appareils Android TV annoncés (nom mDNS → IP), après [timeoutMs].
+     * [onResult] est appelé une fois sur le thread principal (liste vide si rien).
+     */
+    fun findAllAtv(ctx: Context, timeoutMs: Long = 6000, onResult: (List<Pair<String, String>>) -> Unit) {
+        val ui = Handler(Looper.getMainLooper())
+        val nsd = ctx.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
+        if (nsd == null) {
+            ui.post { onResult(emptyList()) }
+            return
+        }
+        val found = java.util.Collections.synchronizedList(ArrayList<Pair<String, String>>())
+        // Une seule résolution à la fois : certaines versions d'Android refusent les résolutions simultanées.
+        val queue = java.util.concurrent.LinkedBlockingQueue<NsdServiceInfo>()
+        var resolving = false
+        var done = false
+
+        fun next() {
+            if (done || resolving) return
+            val info = queue.poll() ?: return
+            resolving = true
+            val started = runCatching {
+                nsd.resolveService(info, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(i: NsdServiceInfo?, errorCode: Int) {
+                        ui.post { resolving = false; next() }
+                    }
+
+                    override fun onServiceResolved(i: NsdServiceInfo?) {
+                        val ip = i?.host?.hostAddress
+                        val name = i?.serviceName ?: ""
+                        if (ip != null && !ip.contains(':') && found.none { it.second == ip }) found.add(name to ip)
+                        ui.post { resolving = false; next() }
+                    }
+                })
+            }
+            if (started.isFailure) resolving = false
+        }
+
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String?) {}
+            override fun onDiscoveryStopped(serviceType: String?) {}
+            override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+            override fun onServiceLost(serviceInfo: NsdServiceInfo?) {}
+            override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+            override fun onServiceFound(serviceInfo: NsdServiceInfo?) {
+                if (serviceInfo == null) return
+                queue.add(serviceInfo)
+                ui.post { next() }
+            }
+        }
+        val started = runCatching {
+            nsd.discoverServices("_androidtvremote2._tcp", NsdManager.PROTOCOL_DNS_SD, listener)
+        }
+        ui.postDelayed({
+            done = true
+            if (started.isSuccess) runCatching { nsd.stopServiceDiscovery(listener) }
+            onResult(found.toList())
+        }, if (started.isSuccess) timeoutMs else 0L)
+    }
 }

@@ -83,7 +83,7 @@ object AtvRemote {
         return Triple(v, l.volumeMax ?: 100, l.muted ?: false)
     }
 
-    private val links = mapOf(AtvDevice.DECODER to Link(), AtvDevice.TV to Link(), AtvDevice.EDENWOOD to Link())
+    private val links = AtvDevice.entries.associateWith { Link() }
 
     private fun link(device: AtvDevice): Link = links.getValue(device)
 
@@ -310,6 +310,7 @@ object AtvRemote {
                     AtvDevice.TV -> "Clavier de cette appli : associe d'abord la TV (Réglages > Associer la TV)"
                     AtvDevice.EDENWOOD -> "Edenwood non associée (Réglages > TV Edenwood)"
                     AtvDevice.DECODER -> "Décodeur non associé (Réglages > Décodeur)"
+                    AtvDevice.CHROMECAST -> "Chromecast non associé (Réglages > Chromecast)"
                 }
             )
         }

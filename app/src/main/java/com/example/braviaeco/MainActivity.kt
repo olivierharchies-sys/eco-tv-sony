@@ -71,7 +71,7 @@ class MainActivity : Activity() {
 
         cards.addAll(
             listOf(
-                WebCard(this), DeviceCard(this), EdenwoodCard(this),
+                WebCard(this), DeviceCard(this), ChromecastCard(this), EdenwoodCard(this),
                 RoomCard(this), PictureCard(this), HapticCard(this), BackupCard(this),
                 UpdateCard(this)
             )

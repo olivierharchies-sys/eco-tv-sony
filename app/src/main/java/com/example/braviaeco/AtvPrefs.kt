@@ -40,7 +40,8 @@ object EdenwoodPrefs {
 enum class AtvDevice(val label: String, private val pairedKey: String) {
     DECODER("Décodeur", "atv_paired"),
     TV("TV", "atv_tv_paired"),
-    EDENWOOD("Edenwood", "atv_edenwood_paired");
+    EDENWOOD("Edenwood", "atv_edenwood_paired"),
+    CHROMECAST("Chromecast", "atv_cc_paired");
 
     private fun sp(ctx: Context) = AppPrefs.sp(ctx)
 
@@ -48,6 +49,7 @@ enum class AtvDevice(val label: String, private val pairedKey: String) {
         TV -> Prefs.ip(ctx)
         DECODER -> AtvPrefs.ip(ctx)
         EDENWOOD -> EdenwoodPrefs.ip(ctx)
+        CHROMECAST -> ChromecastPrefs.ip(ctx)
     }
     fun paired(ctx: Context): Boolean = sp(ctx).getBoolean(pairedKey, false)
 

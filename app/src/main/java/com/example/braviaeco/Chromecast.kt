@@ -31,7 +31,7 @@ object Chromecast {
     private const val KEY_HOME = 3
 
     /** Mots qui identifient le Chromecast (nom mDNS ou nom HDMI-CEC affiché par la TV). */
-    private val NAMES = listOf("chromecast", "google tv")
+    private val NAMES = listOf("chromecast", "google", "cast")
 
     @Volatile
     private var detecting = false
@@ -168,6 +168,7 @@ internal class ChromecastCard(act: MainActivity) : SettingsCard(act) {
         refresh()
 
         cardButton(card, "Détecter le Chromecast") { detect() }
+        cardButton(card, "Choisir l'entrée HDMI") { pickInput() }
         cardButton(card, "Associer le Chromecast") { act.pairing.pair(AtvDevice.CHROMECAST) }
         cardButton(card, "Dissocier le Chromecast") {
             AtvDevice.CHROMECAST.savePaired(act, false)
@@ -175,6 +176,28 @@ internal class ChromecastCard(act: MainActivity) : SettingsCard(act) {
             refresh()
         }
         attach(card)
+    }
+
+    /** Choix manuel de l'entrée HDMI du Chromecast (nom HDMI-CEC non reconnu). */
+    private fun pickInput() {
+        tell("Lecture des entrées de la TV…")
+        Bg.run {
+            val read = BraviaClient.getInputs(act).getOrNull()?.takeIf { it.isNotEmpty() }
+            val inputs = read ?: (1..4).map { TvInput("extInput:hdmi?port=$it", "HDMI $it", "", true) }
+            act.runOnUiThread {
+                if (act.isFinishing) return@runOnUiThread
+                val labels = (listOf("Aucune") + inputs.map { it.display }).toTypedArray()
+                android.app.AlertDialog.Builder(act, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("Entrée HDMI du Chromecast")
+                    .setItems(labels) { _, which ->
+                        if (which == 0) ChromecastPrefs.saveInput(act, "", "")
+                        else inputs[which - 1].let { ChromecastPrefs.saveInput(act, it.uri, it.display) }
+                        refresh()
+                        tell("Entrée HDMI : ${ChromecastPrefs.inputName(act).ifEmpty { "aucune" }}")
+                    }
+                    .show()
+            }
+        }
     }
 
     private fun detect() {

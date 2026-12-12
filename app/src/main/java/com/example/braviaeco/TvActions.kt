@@ -202,15 +202,53 @@ class TvActions(private val act: Activity) {
                 if (device != null && device.paired(act) && device.ip(act).isNotEmpty()) {
                     AtvRemote.sendKey(act, KEY_WAKEUP, device)
                 }
-                if (BraviaClient.powerOn(act).getOrThrow()) Thread.sleep(WAKE_MS)
-                if (target == Target.TV) BraviaClient.sendIrcc(act, "Tv").getOrThrow()
-                else BraviaClient.setInput(act, TvInput(uri, name, "", true)).getOrThrow()
+                wakeTv()
+                // TV à peine réveillée : elle peut refuser le premier changement d'entrée.
+                retry(3, 2000) {
+                    if (target == Target.TV) BraviaClient.sendIrcc(act, "Tv")
+                    else BraviaClient.setInput(act, TvInput(uri, name, "", true))
+                }.getOrThrow()
                 Prefs.saveSource(act, name)
                 // La source vient de changer : la cible suit déjà, pas de recalage contraire.
                 lastInput = null
                 afterChange()
             }
         }
+    }
+
+    /**
+     * Allume la TV et attend qu'elle réponde (veille profonde : réveil réseau, puis jusqu'à ~30 s).
+     * Hors du thread principal.
+     */
+    private fun wakeTv() {
+        // Lecture normale d'abord (délai long) : une TV allumée mais lente n'est pas prise pour éteinte.
+        if (BraviaClient.getPowerOn(act).getOrNull() == true) return
+        val first = BraviaClient.powerOn(act)
+        if (first.getOrNull() == false) return
+        if (first.getOrNull() == true) {
+            Thread.sleep(WAKE_MS)
+            return
+        }
+        val end = System.currentTimeMillis() + 30_000L
+        while (System.currentTimeMillis() < end) {
+            Thread.sleep(2500)
+            val r = BraviaClient.powerOn(act)
+            if (r.isSuccess) {
+                Thread.sleep(WAKE_MS)
+                return
+            }
+        }
+        first.getOrThrow()
+    }
+
+    private fun <T> retry(times: Int, pauseMs: Long, work: () -> Result<T>): Result<T> {
+        var r = work()
+        repeat(times - 1) {
+            if (r.isSuccess) return r
+            Thread.sleep(pauseMs)
+            r = work()
+        }
+        return r
     }
 
     /** Met à jour l'écran et les widgets après un changement de source fait ailleurs (raccourcis). */

@@ -204,16 +204,47 @@ class TvActions(private val act: Activity) {
                 }
                 wakeTv()
                 // TV à peine réveillée : elle peut refuser le premier changement d'entrée.
-                retry(3, 2000) {
-                    if (target == Target.TV) BraviaClient.sendIrcc(act, "Tv")
-                    else BraviaClient.setInput(act, TvInput(uri, name, "", true))
-                }.getOrThrow()
+                if (target == Target.TV) retry(3, 2000) { BraviaClient.sendIrcc(act, "Tv") }.getOrThrow()
+                else switchHdmi(uri, name)
                 Prefs.saveSource(act, name)
                 // La source vient de changer : la cible suit déjà, pas de recalage contraire.
                 lastInput = null
                 afterChange()
             }
         }
+    }
+
+    /**
+     * Bascule la TV sur une entrée HDMI et vérifie qu'elle y est vraiment.
+     * Une entrée HDMI-CEC (extInput:cec…) est parfois acceptée sans effet : repli sur l'entrée hdmi
+     * du même port, puis sur la touche HDMI de la télécommande. Hors du thread principal.
+     */
+    private fun switchHdmi(uri: String, name: String) {
+        val port = Regex("port=(\\d+)").find(uri)?.groupValues?.get(1)
+        fun onIt(): Boolean {
+            Thread.sleep(1500)
+            val now = BraviaClient.currentInputUri(act).getOrNull() ?: return true // lecture impossible : on ne peut pas vérifier
+            return BraviaClient.sameInput(now, uri)
+        }
+        val tries = buildList<() -> Result<Unit>> {
+            add { BraviaClient.setInput(act, TvInput(uri, name, "", true)) }
+            if (port != null) {
+                add { BraviaClient.setInput(act, TvInput("extInput:hdmi?port=$port", name, "", true)) }
+                add { BraviaClient.sendIrcc(act, "Hdmi$port") }
+            }
+        }
+        var last: Throwable? = null
+        for (attempt in 0 until 2) {
+            for (work in tries) {
+                val r = work()
+                if (r.isSuccess && onIt()) return
+                last = r.exceptionOrNull() ?: last
+            }
+            Thread.sleep(2000)
+        }
+        throw IllegalStateException(
+            "La TV ne passe pas sur $name" + (last?.message?.let { " ($it)" } ?: "") + " · $uri"
+        )
     }
 
     /**

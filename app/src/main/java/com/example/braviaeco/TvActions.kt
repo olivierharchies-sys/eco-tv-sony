@@ -43,6 +43,14 @@ class TvActions(private val act: Activity) {
      * ne retarde jamais une touche.
      */
     private val status = Executors.newSingleThreadExecutor()
+
+    /** Changements d'appareil (réveil de la TV, entrée HDMI) : longs, donc hors du fil des touches. */
+    private val switcher = Executors.newSingleThreadExecutor()
+    private val switchSeq = AtomicInteger(0)
+
+    /** Changement en cours : la source lue est transitoire, la cible choisie ne doit pas être recalée. */
+    @Volatile
+    private var switching = false
     private val pending = AtomicInteger(0)
     private var lastToast = 0L
 
@@ -52,6 +60,7 @@ class TvActions(private val act: Activity) {
         stopSourceWatch()
         io.shutdown()
         status.shutdown()
+        switcher.shutdown()
     }
 
     // ------------------------------------------------------------------ envoi
@@ -190,7 +199,7 @@ class TvActions(private val act: Activity) {
         }
         selectTarget(target)
         Ui.toast(act, "TV → $name")
-        runIo {
+        execSwitch {
             runCatching {
                 // Périphérique réveillé en Wi-Fi (touche WAKEUP : sans effet s'il est déjà allumé).
                 // Non associé : le passage sur son entrée le réveille en HDMI-CEC.
@@ -211,6 +220,26 @@ class TvActions(private val act: Activity) {
                 lastInput = null
                 afterChange()
             }
+        }
+    }
+
+    /** Exécute un changement d'appareil ; un appui plus récent annule ceux qui attendent encore. */
+    private fun execSwitch(work: () -> Result<*>) {
+        val seq = switchSeq.incrementAndGet()
+        try {
+            switcher.execute(Runnable {
+                if (seq != switchSeq.get()) return@Runnable
+                switching = true
+                val result = try {
+                    work()
+                } finally {
+                    switching = false
+                }
+                val error = result.exceptionOrNull()
+                if (error != null) ui.post { toast(error.message ?: "Échec") }
+            })
+        } catch (e: RejectedExecutionException) {
+            // activité déjà fermée : on ignore
         }
     }
 
@@ -309,7 +338,7 @@ class TvActions(private val act: Activity) {
 
     /** Relit la source si la dernière lecture date de plus de [FRESH_MS] (appelé avant une touche). */
     private fun freshenTarget() {
-        if (!watching || Prefs.lastPower(act) != true || !hasHdmiTargets()) return
+        if (!watching || switching || Prefs.lastPower(act) != true || !hasHdmiTargets()) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastSourceRead < FRESH_MS) return
         lastSourceRead = now
@@ -324,6 +353,7 @@ class TvActions(private val act: Activity) {
     /** Cible = décodeur si la TV affiche son entrée HDMI, sinon TV. Renvoie true si la cible a changé. */
     @Synchronized
     private fun syncTarget(uri: String): Boolean {
+        if (switching) return false
         val decoderUri = ShortcutPrefs.decoderInputUri(act)
         val castUri = ChromecastPrefs.inputUri(act)
         if ((decoderUri.isEmpty() && castUri.isEmpty()) || uri == lastInput) return false

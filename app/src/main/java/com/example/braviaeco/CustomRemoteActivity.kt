@@ -1332,7 +1332,7 @@ class CustomRemoteActivity : Activity() {
         )
         "back" -> captioned(R.drawable.ic_back, "Retour") { actions.key("Return", "Back") }
         "home" -> captioned(R.drawable.ic_home, "Home") {
-            if (Prefs.target(this) == Target.DECODER) actions.deviceHome() else actions.tvHome()
+            if (Prefs.target(this) == Target.TV) actions.tvHome() else actions.deviceHome()
         }
         "options" -> captioned(R.drawable.ic_more, "Options") { actions.key("Options") }
         "vol" -> rocker("VOL", { r -> actions.key("VolumeUp", repeat = r) }, { r -> actions.key("VolumeDown", repeat = r) })

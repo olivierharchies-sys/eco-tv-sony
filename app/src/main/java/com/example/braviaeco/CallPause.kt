@@ -44,7 +44,7 @@ object CallPause {
  */
 class CallPauseService : Service() {
 
-    private enum class Route { TV, DEVICE, EDENWOOD }
+    private enum class Route { TV, DEVICE, CHROMECAST, EDENWOOD }
 
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -102,7 +102,7 @@ class CallPauseService : Service() {
         }
     }
 
-    /** Pause sur la source en cours : entrée HDMI = décodeur, sinon la TV elle-même. Rien si la TV est éteinte. */
+    /** Pause sur la source en cours : entrée HDMI = Chromecast ou décodeur, sinon la TV elle-même. Rien si la TV est éteinte. */
     private fun pauseTv() {
         val app = applicationContext
         runCatching {
@@ -117,7 +117,12 @@ class CallPauseService : Service() {
                     .getOrNull()?.optJSONObject(0)?.optString("status")
                 if (status != "active") return@execute
                 val uri = BraviaClient.currentInputUri(app).getOrNull()
-                val route = if (uri != null && uri.startsWith("extInput:", ignoreCase = true)) Route.DEVICE else Route.TV
+                val castUri = ChromecastPrefs.inputUri(app)
+                val route = when {
+                    uri == null || !uri.startsWith("extInput:", ignoreCase = true) -> Route.TV
+                    castUri.isNotEmpty() && BraviaClient.sameInput(uri, castUri) -> Route.CHROMECAST
+                    else -> Route.DEVICE
+                }
                 if (send(app, route, "Pause").isSuccess) paused = route
             }
         }
@@ -136,6 +141,7 @@ class CallPauseService : Service() {
 
     private fun send(ctx: Context, route: Route, key: String): Result<Unit> = when (route) {
         Route.DEVICE -> Decoder.sendKey(ctx, key)
+        Route.CHROMECAST -> Chromecast.sendKey(ctx, key)
         Route.EDENWOOD -> AtvRemote.keyCode(key)?.let { AtvRemote.sendKey(ctx, it, AtvDevice.EDENWOOD) }
             ?: Result.failure(IllegalArgumentException(key))
         Route.TV -> BraviaClient.sendIrcc(ctx, key)

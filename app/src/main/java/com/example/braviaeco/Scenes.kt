@@ -3,10 +3,14 @@ package com.example.braviaeco
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.AlertDialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.EditText
@@ -146,6 +150,18 @@ object SleepTimer {
         sp(ctx).edit().putLong("sleep_at", at).putString("sleep_device", device).apply()
     }
 
+    /** Reprogramme la minuterie en cours (les alarmes sont perdues au redémarrage) ; oubliée si l'heure est passée. */
+    fun restore(ctx: Context) {
+        val at = sp(ctx).getLong("sleep_at", 0L)
+        if (at == 0L) return
+        if (at <= System.currentTimeMillis()) {
+            clear(ctx)
+            return
+        }
+        val alarms = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent(ctx))
+    }
+
     fun device(ctx: Context): String = sp(ctx).getString("sleep_device", Prefs.DEVICE_SONY) ?: Prefs.DEVICE_SONY
 
     fun cancel(ctx: Context) {
@@ -172,15 +188,55 @@ class SleepReceiver : BroadcastReceiver() {
         inBackground {
             val device = SleepTimer.device(context)
             SleepTimer.clear(context)
-            if (device == Prefs.DEVICE_EDENWOOD) {
-                // Touche « veille » : sans effet si la Edenwood est déjà éteinte (contrairement à Power).
-                AtvRemote.sendKey(context, AtvRemote.keyCode("sleep") ?: 223, AtvDevice.EDENWOOD)
-            } else {
-                BraviaClient.setPower(context, false)
+            var ok = turnOff(context, device)
+            repeat(RETRIES) {
+                if (!ok) {
+                    Thread.sleep(RETRY_MS)
+                    ok = turnOff(context, device)
+                }
             }
+            if (!ok) runCatching { alert(context, device) }
             PowerWidgetProvider.refreshAll(context)
             SleepDesignWidget.refreshAll(context)
         }
+    }
+
+    private fun turnOff(context: Context, device: String): Boolean =
+        if (device == Prefs.DEVICE_EDENWOOD) {
+            // Touche « veille » : sans effet si la Edenwood est déjà éteinte (contrairement à Power).
+            AtvRemote.sendKey(context, AtvRemote.keyCode("sleep") ?: 223, AtvDevice.EDENWOOD).isSuccess
+        } else {
+            BraviaClient.setPower(context, false).isSuccess
+        }
+
+    /** La TV n'a pas répondu : déjà éteinte, ou toujours allumée mais injoignable. */
+    private fun alert(context: Context, device: String) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Minuterie de veille", NotificationManager.IMPORTANCE_LOW)
+            )
+            Notification.Builder(context, CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }
+        val name = if (device == Prefs.DEVICE_EDENWOOD) "Edenwood" else "TV Sony"
+        nm.notify(
+            NOTIF_ID,
+            builder.setSmallIcon(R.drawable.ic_timer)
+                .setContentTitle("Minuterie : $name injoignable")
+                .setContentText("Vérifie qu'elle est bien éteinte")
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
+    private companion object {
+        const val RETRIES = 2
+        const val RETRY_MS = 3000L
+        const val NOTIF_ID = 4110
+        const val CHANNEL = "sleep_timer"
     }
 }
 

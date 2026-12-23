@@ -145,7 +145,9 @@ internal class DeviceCard(act: MainActivity) : SettingsCard(act) {
     private fun detectDecoder() {
         act.saveAll()
         tell(act.getString(R.string.settings_recherche_du_decodeur))
-        Discovery.findDecoder(act, Prefs.ip(act)) { ip ->
+        // On écarte la Sony, la Edenwood et le Chromecast : seul le décodeur doit rester.
+        val others = setOf(EdenwoodPrefs.ip(act), ChromecastPrefs.ip(act)).filter { it.isNotEmpty() }.toSet()
+        Discovery.findDecoder(act, Prefs.ip(act), others) { ip ->
             if (!act.isFinishing) {
                 if (ip == null) {
                     tell(act.getString(R.string.settings_aucun_decodeur_trouve_saisis_son))

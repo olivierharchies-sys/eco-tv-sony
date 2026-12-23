@@ -127,8 +127,8 @@ internal class EdenwoodCard(act: MainActivity) : SettingsCard(act) {
     private fun detectEdenwood() {
         act.saveAll()
         tell(act.getString(R.string.settings_recherche_de_la_tv_edenwood))
-        // On écarte la Sony et le décodeur : seule la Edenwood doit rester.
-        val others = setOf(AtvPrefs.ip(act)).filter { it.isNotEmpty() }.toSet()
+        // On écarte la Sony, le décodeur et le Chromecast : seule la Edenwood doit rester.
+        val others = setOf(AtvPrefs.ip(act), ChromecastPrefs.ip(act)).filter { it.isNotEmpty() }.toSet()
         Discovery.findDecoder(act, Prefs.ip(act), others) { ip ->
             if (!act.isFinishing) {
                 if (ip == null) {

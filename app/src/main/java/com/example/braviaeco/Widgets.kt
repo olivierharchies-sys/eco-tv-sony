@@ -210,9 +210,12 @@ class RemoteWidgetProvider : AppWidgetProvider() {
                 KEY_POWER -> BraviaClient.togglePower(context).also {
                     if (it.isSuccess) PowerWidgetProvider.refreshAll(context)
                 }
-                KEY_DEVICE_HOME -> Decoder.home(context)
+                KEY_DEVICE_HOME ->
+                    if (Prefs.target(context) == Target.CHROMECAST) Chromecast.home(context) else Decoder.home(context)
+                KEY_TV_HOME -> BraviaClient.sendTvHome(context)
                 KEY_WEB -> BraviaClient.openWeb(context)
-                else -> BraviaClient.sendIrcc(context, key)
+                // Appareil visé par la télécommande (volume et muet restent sur la TV).
+                else -> DesignActions.key(context, key)
             }
             result.exceptionOrNull()?.let { Ui.toast(context, it.message ?: "Échec") }
         }
@@ -223,6 +226,7 @@ class RemoteWidgetProvider : AppWidgetProvider() {
         const val EXTRA_KEY = "key"
         private const val KEY_POWER = "@power"
         private const val KEY_DEVICE_HOME = "@devhome"
+        private const val KEY_TV_HOME = "@tvhome"
         private const val KEY_WEB = "@web"
 
         private fun buildViews(context: Context): RemoteViews {
@@ -233,7 +237,7 @@ class RemoteWidgetProvider : AppWidgetProvider() {
                 Pair(R.id.rc_web, KEY_WEB),
                 Pair(R.id.rc_back, "Return"),
                 Pair(R.id.rc_dev_home, KEY_DEVICE_HOME),
-                Pair(R.id.rc_tv_home, "Home"),
+                Pair(R.id.rc_tv_home, KEY_TV_HOME),
                 Pair(R.id.rc_options, "Options"),
                 Pair(R.id.rc_up, "Up"),
                 Pair(R.id.rc_left, "Left"),

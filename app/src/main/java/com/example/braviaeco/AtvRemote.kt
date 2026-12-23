@@ -39,6 +39,10 @@ object AtvRemote {
         @Volatile
         var socket: SSLSocket? = null
 
+        /** Connexion dont les messages sont lus (une ancienne ne doit pas effacer l'état de la nouvelle). */
+        @Volatile
+        var reading: SSLSocket? = null
+
         @Volatile
         var lastSeen = 0L
 
@@ -322,6 +326,7 @@ object AtvRemote {
         l.hasField = false
         val ready = CountDownLatch(1)
         l.lastSeen = System.currentTimeMillis()
+        l.reading = s
         Bg.run { readLoop(s, ready, l) }
         ready.await(4, TimeUnit.SECONDS)
         if (s.isClosed) throw IOException("L'appareil a fermé la connexion")
@@ -386,6 +391,13 @@ object AtvRemote {
             // connexion perdue : elle sera rouverte à la prochaine touche
         } finally {
             runCatching { s.close() }
+            // Connexion perdue : « allumée » et le volume ne sont plus sûrs (« en veille » reste plausible).
+            if (l.reading === s) {
+                l.reading = null
+                if (l.power == true) l.power = null
+                l.volume = null
+                deviceOf(l)?.let { d -> runCatching { onStatus?.invoke(d) } }
+            }
             ready.countDown()
         }
     }

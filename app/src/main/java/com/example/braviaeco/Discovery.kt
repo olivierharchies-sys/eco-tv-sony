@@ -74,6 +74,8 @@ object Discovery {
 
             override fun onServiceFound(serviceInfo: NsdServiceInfo?) {
                 if (serviceInfo == null) return
+                // Chromecast pas encore configuré dans l'appli : reconnu à son nom.
+                if (serviceInfo.serviceName.orEmpty().contains("chromecast", ignoreCase = true)) return
                 runCatching {
                     nsd.resolveService(serviceInfo, object : NsdManager.ResolveListener {
                         override fun onResolveFailed(info: NsdServiceInfo?, errorCode: Int) {}

@@ -83,12 +83,15 @@ object KeepAwake {
     private const val FAIL_LIMIT = 2
 }
 
-/** Relance le maintien éveillé après redémarrage du téléphone ou mise à jour de l'appli. */
+/** Relance le maintien éveillé, la pause pendant les appels et la minuterie de veille après redémarrage du téléphone ou mise à jour de l'appli. */
 class KeepAwakeBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         when (intent?.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 if (KeepAwake.enabled(context)) KeepAwake.apply(context)
+                if (CallPause.enabled(context)) CallPause.apply(context)
+                SleepTimer.restore(context)
+            }
         }
     }
 }

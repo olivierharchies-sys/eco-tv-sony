@@ -146,7 +146,7 @@ class RemoteActivity : Activity() {
                 captioned(R.drawable.ic_back, "Retour") { actions.key("Return", "Back") },
                 captioned(R.drawable.ic_home, "Home") {
                     // Accueil de l'appareil visé par le sélecteur TV / Décodeur.
-                    if (Prefs.target(this) == Target.DECODER) actions.deviceHome() else actions.tvHome()
+                    if (Prefs.target(this) == Target.TV) actions.tvHome() else actions.deviceHome()
                 },
                 captioned(R.drawable.ic_more, "Options") { actions.key("Options") }
             )

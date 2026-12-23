@@ -135,6 +135,7 @@ internal object AtvIdentity {
                 .putBoolean("atv_paired", false)
                 .putBoolean("atv_tv_paired", false)
                 .putBoolean("atv_edenwood_paired", false)
+                .putBoolean("atv_cc_paired", false)
                 .apply()
             val created = Identity(pair.private, cert)
             cached = created

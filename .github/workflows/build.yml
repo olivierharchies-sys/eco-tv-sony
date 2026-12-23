@@ -3,6 +3,9 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+  # Les commits « [skip ci] » (CodePilot) ne lancent rien : publication chaque nuit si la version a changé.
+  schedule:
+    - cron: '23 2 * * *'
 
 permissions:
   contents: write
@@ -17,26 +20,41 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Version déjà publiée ?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          NAME=$(gh release view latest --repo "$GITHUB_REPOSITORY" --json name --jq .name || true)
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$NAME" = "Eco-Tv-Sony v$CODE" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-java@v5
+        if: steps.check.outputs.skip != 'true'
         with:
           distribution: temurin
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v5
+        if: steps.check.outputs.skip != 'true'
         with:
           gradle-version: 8.7
 
       - name: Build debug APK
+        if: steps.check.outputs.skip != 'true'
         run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v6
+        if: steps.check.outputs.skip != 'true'
         with:
           name: eco-tv-sony-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 1
 
       - name: Mettre à jour app-debug.apk dans le dépôt
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk app-debug.apk
           git config user.name "github-actions[bot]"
@@ -45,7 +63,7 @@ jobs:
           git diff --cached --quiet || (git commit -m "APK compilé [skip ci]" && git push)
 
       - name: Publier la release « latest »
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

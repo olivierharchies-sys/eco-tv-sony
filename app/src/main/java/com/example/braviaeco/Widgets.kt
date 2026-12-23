@@ -161,7 +161,8 @@ class MiniRemoteWidgetProvider : AppWidgetProvider() {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
 
         inBackground {
-            val result = BraviaClient.sendIrcc(context, key)
+            // Chaînes : appareil visé par la télécommande ; volume et muet : toujours la TV.
+            val result = DesignActions.key(context, key)
             result.exceptionOrNull()?.let { Ui.toast(context, it.message ?: "Échec") }
         }
     }
